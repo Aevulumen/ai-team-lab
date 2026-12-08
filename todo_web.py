@@ -11,7 +11,7 @@ import signal
 import socket
 import sys
 import threading
-from urllib.parse import unquote
+from urllib.parse import unquote, urlsplit
 
 import todo
 
@@ -45,6 +45,10 @@ class TodoServer(ThreadingHTTPServer):
         if os.name == "nt":
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         super().server_bind()
+        host, port = self.server_address
+        self.write_authorities = {f"{host}:{port}"}
+        if host == "127.0.0.1":
+            self.write_authorities.add(f"localhost:{port}")
 
 
 class TodoHandler(BaseHTTPRequestHandler):
@@ -144,7 +148,43 @@ class TodoHandler(BaseHTTPRequestHandler):
         stats = {"total": len(tasks), "completed": completed, "incomplete": len(tasks) - completed}
         self._json(200, {"tasks": tasks, "stats": stats})
 
+    def _allows_write(self):
+        hosts = self.headers.get_all("Host")
+        authorities = self.server.write_authorities
+        if hosts is not None:
+            if len(hosts) != 1 or hosts[0].lower() not in authorities:
+                return False
+            authorities = {hosts[0].lower()}
+        allowed_origins = {f"http://{authority}" for authority in authorities}
+
+        fetch_sites = self.headers.get_all("Sec-Fetch-Site")
+        if fetch_sites is not None and (
+            len(fetch_sites) != 1 or fetch_sites[0].lower() not in {"same-origin", "none"}
+        ):
+            return False
+
+        origins = self.headers.get_all("Origin")
+        if origins is not None:
+            return len(origins) == 1 and origins[0] in allowed_origins
+
+        referers = self.headers.get_all("Referer")
+        if referers is None:
+            return True
+        if len(referers) != 1:
+            return False
+        try:
+            referer = urlsplit(referers[0])
+        except ValueError:
+            return False
+        return f"{referer.scheme}://{referer.netloc}" in allowed_origins
+
     def _create_task(self):
+        if not self._allows_write():
+            return self._error(403, "forbidden origin")
+        content_types = self.headers.get_all("Content-Type", [])
+        if (len(content_types) != 1
+                or content_types[0].partition(";")[0].strip().lower() != "application/json"):
+            return self._error(415, "Content-Type must be application/json")
         lengths = self.headers.get_all("Content-Length", [])
         if (self.headers.get("Transfer-Encoding") is not None or len(lengths) != 1
                 or not re.fullmatch(r"[0-9]+", lengths[0])):
@@ -188,6 +228,8 @@ class TodoHandler(BaseHTTPRequestHandler):
         method = "POST" if done_route else "DELETE"
         if self.command != method:
             return self._error(405, "method not allowed", method)
+        if not self._allows_write():
+            return self._error(403, "forbidden origin")
         try:
             task_id = int(raw_id) if re.fullmatch(r"[0-9]+", raw_id) else 0
         except ValueError:

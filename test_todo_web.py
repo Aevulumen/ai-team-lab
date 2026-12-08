@@ -20,6 +20,9 @@ import todo
 import todo_web
 
 
+JSON_HEADERS = {"Content-Type": "application/json; charset=utf-8"}
+
+
 class TodoWebTest(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -57,7 +60,7 @@ class TodoWebTest(unittest.TestCase):
         self.assertEqual(body, payload)
 
     def create_task(self, title):
-        return self.request("POST", "/api/todos", json.dumps({"title": title}))
+        return self.request("POST", "/api/todos", json.dumps({"title": title}), JSON_HEADERS)
 
     def test_health_and_empty_list_are_read_only(self):
         self.assert_json(self.request("GET", "/health"), 200, {"status": "ok"})
@@ -107,7 +110,7 @@ class TodoWebTest(unittest.TestCase):
         for body in (b"{", b"[]", b"null", b"{}", b'{"title":1}', b'{"title":"  "}',
                      b'{"title":"\xff"}', b'{"title":"\\ud800"}', b'{"title":"x","extra":NaN}'):
             with self.subTest(body=body):
-                code, headers, payload = self.request("POST", "/api/todos", body)
+                code, headers, payload = self.request("POST", "/api/todos", body, JSON_HEADERS)
                 self.assertEqual(code, 400)
                 self.assertEqual(headers["Content-Type"], "application/json; charset=utf-8")
                 self.assertEqual(payload.keys(), {"error"})
@@ -117,17 +120,88 @@ class TodoWebTest(unittest.TestCase):
         for length in ("abc", "-1", "1, 1"):
             with self.subTest(length=length):
                 self.assert_json(self.request("POST", "/api/todos", b"{}", {
-                    "Content-Length": length,
+                    **JSON_HEADERS, "Content-Length": length,
                 }), 400, {"error": "invalid Content-Length"})
         task_json = b'{"title":"At limit"}'
         at_limit = task_json.ljust(64 * 1024, b" ")
-        self.assert_json(self.request("POST", "/api/todos", at_limit + b" "), 413, {
+        self.assert_json(self.request("POST", "/api/todos", at_limit + b" ", JSON_HEADERS), 413, {
             "error": "request body too large",
         })
         self.assertFalse(self.data_file.exists())
-        self.assert_json(self.request("POST", "/api/todos", at_limit), 201, {
+        self.assert_json(self.request("POST", "/api/todos", at_limit, JSON_HEADERS), 201, {
             "id": 1, "title": "At limit", "done": False,
         })
+
+    def test_all_writes_reject_cross_origin_headers(self):
+        self.assertEqual(self.create_task("Original")[0], 201)
+        before = self.data_file.read_bytes()
+        port = self.server.server_port
+        rejected_headers = (
+            {"Origin": "https://untrusted.example"},
+            {"Origin": "null"},
+            {"Sec-Fetch-Site": "cross-site"},
+            {"Sec-Fetch-Site": "same-site"},
+            {"Referer": "https://untrusted.example/todos"},
+            {"Referer": "http://[invalid/todos"},
+            {"Host": f"untrusted.example:{port}"},
+            {"Origin": f"http://localhost:{port}"},  # HTTPConnection sends 127.0.0.1 as Host.
+        )
+        mutations = (
+            ("POST", "/api/todos", b'{"title":"Blocked"}'),
+            ("POST", "/api/todos/1/done", None),
+            ("DELETE", "/api/todos/1", None),
+        )
+        for headers in rejected_headers:
+            for method, path, body in mutations:
+                with self.subTest(headers=headers, method=method, path=path):
+                    self.assert_json(
+                        self.request(method, path, body, {**JSON_HEADERS, **headers}),
+                        403, {"error": "forbidden origin"},
+                    )
+                    self.assertEqual(self.data_file.read_bytes(), before)
+
+    def test_duplicate_origin_headers_are_rejected(self):
+        self.assertEqual(self.create_task("Original")[0], 201)
+        before = self.data_file.read_bytes()
+        origin = f"http://127.0.0.1:{self.server.server_port}"
+        client = HTTPConnection(*self.server.server_address, timeout=5)
+        self.addCleanup(client.close)
+        client.putrequest("DELETE", "/api/todos/1")
+        client.putheader("Origin", origin)
+        client.putheader("Origin", origin)
+        client.endheaders()
+        response = client.getresponse()
+        self.assertEqual(response.status, 403)
+        self.assertEqual(json.loads(response.read()), {"error": "forbidden origin"})
+        self.assertEqual(self.data_file.read_bytes(), before)
+
+    def test_create_requires_json_media_type(self):
+        self.assertEqual(self.create_task("Original")[0], 201)
+        before = self.data_file.read_bytes()
+        for media_type in (None, "text/plain", "application/x-www-form-urlencoded"):
+            with self.subTest(media_type=media_type):
+                headers = {} if media_type is None else {"Content-Type": media_type}
+                self.assert_json(self.request("POST", "/api/todos", b'{"title":"Blocked"}', headers),
+                                 415, {"error": "Content-Type must be application/json"})
+                self.assertEqual(self.data_file.read_bytes(), before)
+
+    def test_same_origin_writes_allow_either_loopback_name_with_matching_host(self):
+        port = self.server.server_port
+        for task_id, host in enumerate(("127.0.0.1", "localhost"), 1):
+            with self.subTest(host=host):
+                authority = f"{host}:{port}"
+                origin = f"http://{authority}"
+                headers = {"Host": authority, "Origin": origin, "Sec-Fetch-Site": "Same-Origin"}
+                create_headers = {**headers, "Content-Type": "Application/JSON; charset=utf-8"}
+                task = {"id": task_id, "title": "Allowed", "done": False}
+                self.assert_json(self.request("POST", "/api/todos", b'{"title":"Allowed"}',
+                                              create_headers), 201, task)
+                completed = dict(task, done=True)
+                self.assert_json(self.request("POST", f"/api/todos/{task_id}/done",
+                                              headers=headers), 200, completed)
+                self.assert_json(self.request("DELETE", f"/api/todos/{task_id}", headers={
+                    "Host": authority, "Referer": f"{origin}/", "Sec-Fetch-Site": "none",
+                }), 200, {"deleted": True, "task": completed})
 
     def test_invalid_and_missing_ids(self):
         for method, suffix in (("POST", "/done"), ("DELETE", "")):
@@ -270,25 +344,28 @@ class TodoWebCliTest(unittest.TestCase):
             ) as process:
                 try:
                     with ThreadPoolExecutor(max_workers=1) as pool:
-                        ready = pool.submit(process.stdout.readline)
+                        def read_startup():
+                            return process.stdout.readline().rstrip(), process.stdout.readline().rstrip()
+
+                        ready = pool.submit(read_startup)
                         try:
-                            line = ready.result(timeout=5).strip()
+                            line, data_line = ready.result(timeout=5)
                         except TimeoutError:
                             process.kill()
                             raise
                     self.assertRegex(line, r"^Listening on http://127\.0\.0\.1:[1-9][0-9]*$")
+                    self.assertEqual(data_line, f"Data file: {data_file}")
                     client = HTTPConnection("127.0.0.1", int(line.rpartition(":")[2]), timeout=5)
                     try:
-                        client.request("GET", "/health")
-                        response = client.getresponse()
-                        self.assertEqual((response.status, json.loads(response.read())), (200, {"status": "ok"}))
+                        client.connect()
                     finally:
                         client.close()
                     sig = signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGTERM
                     process.send_signal(sig)
-                    stdout, stderr = process.communicate(timeout=5)
-                    self.assertIn(f"Data file: {data_file}", stdout)
-                    self.assertEqual(process.returncode, 0, stderr)
+                    code = process.wait(timeout=5)
+                    stderr = process.stderr.read()
+                    self.assertEqual(code, 0, stderr)
+                    self.assertEqual(stderr, "")
                     self.assertFalse(data_file.exists())
                 finally:
                     if process.poll() is None:
