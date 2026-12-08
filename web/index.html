@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Todo Ledger · 本地待办清单</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23171d23'/%3E%3Cpath d='M9 16.5l4.5 4.5L23 11.5' fill='none' stroke='%23f5f1e8' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="page-shell">
+    <header class="masthead">
+      <div class="brand-block">
+        <p class="eyebrow">LOCAL WORKSPACE · 127.0.0.1</p>
+        <h1 class="site-title">Todo Ledger</h1>
+        <p class="site-subtitle">基于 Python 标准库与本地 JSON 的轻量待办工作台</p>
+      </div>
+      <div class="masthead-actions">
+        <span id="health-badge" class="health-badge" data-state="checking" aria-live="polite">
+          <span class="health-dot" aria-hidden="true"></span>
+          <span id="health-label">检查服务中</span>
+        </span>
+        <button id="refresh-btn" class="ghost-btn" type="button" aria-label="刷新任务列表">
+          刷新
+        </button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="stats-grid" aria-label="任务统计">
+        <article class="stat-card stat-card--total">
+          <span class="stat-label">全部任务</span>
+          <strong id="stat-total" class="stat-value" data-stat="total">0</strong>
+          <span class="stat-meta">总计条目</span>
+        </article>
+        <article class="stat-card stat-card--completed">
+          <span class="stat-label">已完成</span>
+          <strong id="stat-completed" class="stat-value" data-stat="completed">0</strong>
+          <div class="progress-track" aria-hidden="true">
+            <div id="progress-fill" class="progress-fill"></div>
+          </div>
+        </article>
+        <article class="stat-card stat-card--incomplete">
+          <span class="stat-label">未完成</span>
+          <strong id="stat-incomplete" class="stat-value" data-stat="incomplete">0</strong>
+          <span id="progress-caption" class="stat-meta">完成率 0%</span>
+        </article>
+      </section>
+
+      <section class="composer-card" aria-label="新增待办任务">
+        <form id="todo-form" class="composer-form" novalidate>
+          <label class="sr-only" for="todo-input">任务标题</label>
+          <input
+            id="todo-input"
+            class="composer-input"
+            name="title"
+            type="text"
+            placeholder="输入新的待办任务，按 Enter 快速添加..."
+            autocomplete="off"
+            maxlength="500"
+          >
+          <button id="add-btn" class="primary-btn" type="submit">添加任务</button>
+        </form>
+      </section>
+
+      <div id="feedback-banner" class="feedback-banner" role="alert" aria-live="assertive" hidden>
+        <span id="feedback-text" class="feedback-text"></span>
+        <button id="feedback-close" class="feedback-close" type="button" aria-label="关闭提示">×</button>
+      </div>
+
+      <section class="ledger-card" aria-label="待办任务列表">
+        <div class="ledger-header">
+          <h2 class="ledger-title">任务清单</h2>
+          <div class="filter-group" role="tablist" aria-label="筛选任务">
+            <button class="filter-btn is-active" type="button" role="tab" aria-selected="true" data-filter="all">全部</button>
+            <button class="filter-btn" type="button" role="tab" aria-selected="false" data-filter="incomplete">待办</button>
+            <button class="filter-btn" type="button" role="tab" aria-selected="false" data-filter="completed">已完成</button>
+          </div>
+        </div>
+
+        <ul id="todo-list" class="todo-list" aria-live="polite"></ul>
+
+        <div id="empty-state" class="empty-state" hidden>
+          <svg class="empty-icon" viewBox="0 0 48 48" width="44" height="44" aria-hidden="true">
+            <rect x="8" y="6" width="32" height="36" rx="4" fill="none" stroke="currentColor" stroke-width="2" />
+            <line x1="15" y1="16" x2="33" y2="16" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            <line x1="15" y1="24" x2="29" y2="24" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            <line x1="15" y1="32" x2="24" y2="32" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+          </svg>
+          <p id="empty-title" class="empty-title">当前没有待办任务</p>
+          <p id="empty-desc" class="empty-desc">在上方输入一条任务标题，开始记录你的本地工作清单。</p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="ledger-footer">
+      <span>纯原生 HTML / CSS / JavaScript · 数据实时持久化至本地 JSON 文件</span>
+    </footer>
+  </div>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>

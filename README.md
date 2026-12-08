@@ -30,3 +30,34 @@ python todo.py -f "work tasks.json" list
 ```sh
 python -B -m unittest -v
 ```
+
+## Todo Web
+
+Todo Web 默认监听 `127.0.0.1:8765`。使用 Python 3.12 或更高版本，并通过
+`--data-file` 指定仓库外的专用数据文件。先创建数据文件所在的目录。
+
+```powershell
+python -B todo_web.py --host 127.0.0.1 --port 8765 --data-file "$env:TEMP/todo-web-drill/todos.json"
+```
+
+在浏览器访问 `http://127.0.0.1:8765/` 即可打开原生 Todo Web UI（`web/index.html`、`web/styles.css`、`web/app.js`），不依赖任何外部 CDN 或第三方框架。
+
+Web UI 支持以下功能：
+
+- 顶部实时服务健康状态指示（`GET /health`）与手动刷新
+- 全部、已完成、未完成三项统计卡片与完成率进度条实时更新
+- 任务新增、标记完成、删除以及全部/待办/已完成视图筛选
+- 页面刷新后自动从本地 JSON 数据文件恢复状态
+- 空状态提示、错误反馈横幅及基于 `textContent` 的纯文本安全渲染（不将任务标题解析为 HTML）
+
+同源 API 使用 UTF-8 JSON：
+
+| 请求 | 用途 |
+| --- | --- |
+| `GET /health` | 检查服务是否响应 |
+| `GET /api/todos` | 读取任务和统计 |
+| `POST /api/todos` | 发送 `{"title":"待办事项"}` 创建任务，返回 201 |
+| `POST /api/todos/<id>/done` | 将指定任务标为已完成 |
+| `DELETE /api/todos/<id>` | 删除指定任务 |
+
+本地演练的启动、更新与验收步骤见 [部署规范](docs/ai/DEPLOY.md)。
