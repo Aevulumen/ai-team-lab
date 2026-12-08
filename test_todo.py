@@ -75,6 +75,31 @@ class TodoTest(unittest.TestCase):
         })
         self.assertEqual(list(self.directory.iterdir()), [self.path])
 
+    def test_stats_empty_task_list(self):
+        original = b'{"next_id":1,"tasks":[]}'
+        self.path.write_bytes(original)
+        self.assertEqual(self.successful("stats"), "Total: 0, Completed: 0, Incomplete: 0")
+        self.assertEqual(self.path.read_bytes(), original)
+
+    def test_stats_mixed_task_list(self):
+        original = json.dumps({
+            "next_id": 9,
+            "tasks": [
+                {"id": 1, "title": "First", "done": True},
+                {"id": 3, "title": "Second", "done": False},
+                {"id": 8, "title": "Third", "done": False},
+            ],
+        }).encode("utf-8")
+        self.path.write_bytes(original)
+        self.assertEqual(self.successful("stats"), "Total: 3, Completed: 1, Incomplete: 2")
+        self.assertEqual(self.path.read_bytes(), original)
+
+    def test_stats_invalid_json(self):
+        original = b'{"next_id":'
+        self.path.write_bytes(original)
+        self.failed("Error: invalid data file", "stats")
+        self.assertEqual(self.path.read_bytes(), original)
+
     def test_missing_task(self):
         self.failed("task ID 1 not found", "done", "1")
         self.assertFalse(self.path.exists())
