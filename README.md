@@ -30,3 +30,24 @@ python todo.py -f "work tasks.json" list
 ```sh
 python -B -m unittest -v
 ```
+
+## Todo Web
+
+Todo Web 默认监听 `127.0.0.1:8765`。使用 Python 3.12 或更高版本，并通过
+`--data-file` 指定仓库外的专用数据文件。先创建数据文件所在的目录。
+
+```powershell
+python -B todo_web.py --host 127.0.0.1 --port 8765 --data-file "$env:TEMP/todo-web-drill/todos.json"
+```
+
+在浏览器访问 `http://127.0.0.1:8765/`。同源 API 使用 UTF-8 JSON。
+
+| 请求 | 用途 |
+| --- | --- |
+| `GET /health` | 检查服务是否响应 |
+| `GET /api/todos` | 读取任务和统计 |
+| `POST /api/todos` | 发送 `{"title":"待办事项"}` 创建任务，返回 201 |
+| `POST /api/todos/<id>/done` | 将指定任务标为已完成 |
+| `DELETE /api/todos/<id>` | 删除指定任务 |
+
+本地演练的启动、更新与验收步骤见 [部署规范](docs/ai/DEPLOY.md)。
