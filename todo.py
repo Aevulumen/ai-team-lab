@@ -86,6 +86,7 @@ def main(argv=None):
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("add", help="add a task").add_argument("title")
     commands.add_parser("list", help="list tasks")
+    commands.add_parser("stats", help="show task counts")
     commands.add_parser("done", help="mark a task done").add_argument("id", type=positive_id)
     commands.add_parser("delete", help="delete a task").add_argument("id", type=positive_id)
     args = parser.parse_args(argv)
@@ -95,6 +96,11 @@ def main(argv=None):
     try:
         data = load(args.file)
         tasks = data["tasks"]
+        if args.command == "stats":
+            total = len(tasks)
+            completed = sum(task["done"] for task in tasks)
+            print(f"Total: {total}, Completed: {completed}, Incomplete: {total - completed}")
+            return 0
         if args.command == "list":
             if not tasks:
                 print("No tasks.")
