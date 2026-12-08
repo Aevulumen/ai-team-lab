@@ -104,8 +104,8 @@ $health = Invoke-WebRequest -UseBasicParsing "$base/health" -TimeoutSec 5
 if ($health.StatusCode -ne 200 -or ($health.Content | ConvertFrom-Json).status -ne 'ok') {
     throw 'GET /health 必须返回 200 和 {"status":"ok"}'
 }
-$home = Invoke-WebRequest -UseBasicParsing "$base/" -TimeoutSec 5
-if ($home.StatusCode -ne 200 -or $home.Headers['Content-Type'] -notlike 'text/html*') {
+$homePage = Invoke-WebRequest -UseBasicParsing "$base/" -TimeoutSec 5
+if ($homePage.StatusCode -ne 200 -or $homePage.Headers['Content-Type'] -notlike 'text/html*') {
     throw "首页检查失败"
 }
 $initial = Invoke-RestMethod "$base/api/todos" -TimeoutSec 5
